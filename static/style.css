@@ -1,0 +1,40 @@
+* { box-sizing: border-box; }
+body { margin: 0; display: flex; min-height: 100vh; font-family: Arial, sans-serif; background: #f4f6f8; color: #222; }
+.sidebar { width: 220px; flex-shrink: 0; background: #0b2680; padding: 16px 0; }
+.sidebar h1 { color: white; font-size: 20px; padding: 0 20px; }
+.sidebar a { display: block; color: white; text-decoration: none; padding: 11px 20px; }
+.sidebar a:hover { background: #ffffff22; }
+.sidebar a.sub { padding-left: 36px; font-size: 14px; }
+.content { flex: 1; min-width: 0; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: white; padding: 14px 24px; border-bottom: 1px solid #ddd; }
+header form, .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+main { background: white; margin: 24px; padding: 24px; border-radius: 8px; }
+input, select, textarea { padding: 10px; border: 1px solid transparent; border-radius: 4px; background: #f0f1f3; font: inherit; }
+button, .btn { padding: 9px 18px; border: 0; border-radius: 4px; background: #0b2680; color: white; cursor: pointer; text-decoration: none; font-size: 14px; }
+.btn.light { background: #e7eaff; color: #0b2680; }
+button.danger { background: #dc2626; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; align-items: start; }
+.grid label { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.grid input, .grid select, .grid textarea { width: 100%; }
+.end { grid-column: 1 / -1; justify-content: flex-end; }
+.stats { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+.stats div { flex: 1; min-width: 180px; background: #e7eaff; padding: 20px; border-radius: 8px; }
+.stats b { display: block; font-size: 24px; margin-top: 8px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 10px; border-bottom: 1px solid #ddd; }
+td img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.success { color: #15803d; }
+.error { color: #b91c1c; }
+@media (max-width: 700px) {
+  body { display: block; }
+  .sidebar { width: 100%; display: flex; flex-wrap: wrap; }
+  .sidebar h1 { width: 100%; }
+  main { margin: 12px; padding: 16px; }
+}
+.login-page { justify-content: center; align-items: center; background: #0b2680; padding: 16px; }
+.login-box { width: 100%; max-width: 340px; background: white; border-radius: 8px; padding: 24px; }
+.login-box form, .login-box label { display: flex; flex-direction: column; gap: 8px; }
+.login-box form { gap: 14px; }
+.login-box img { align-self: center; border: 1px solid #ddd; }
+.user { display: flex; align-items: center; gap: 12px; }

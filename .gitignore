@@ -1,0 +1,14 @@
+# Private data and secrets
+users.json
+secret.key
+students.json
+students.json.bak
+teachers.json
+data/
+static/uploads/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

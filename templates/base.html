@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Management System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <nav class="sidebar">
+    <h1>Student Portal</h1>
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    <a href="{{ url_for('student_list') }}">Students</a>
+    <a class="sub" href="{{ url_for('student_form') }}">+ Add Student</a>
+    <a href="{{ url_for('teachers.teacher_list') }}">Teachers</a>
+    <a class="sub" href="{{ url_for('teachers.teacher_form') }}">+ Add Teacher</a>
+    {% for label, first, second in menu %}
+      <a href="{{ url_for('modules.listing', page=first) }}">{{ label }}</a>
+      {% if second %}
+        <a class="sub" href="{{ url_for('modules.listing', page=second) }}">{{ pages[second][0] }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+
+  <div class="content">
+    <header>
+      <form action="{{ url_for('student_list') }}">
+        <input type="search" name="q" placeholder="Search by ID or name..." value="{{ query or '' }}">
+        <button>Search</button>
+      </form>
+      <form class="user" method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <strong>{{ session.user }}</strong>
+        <button>Log Out</button>
+      </form>
+    </header>
+
+    <main>
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="{{ category }}">{{ message }}</p>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

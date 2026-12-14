@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>{{ "Edit" if editing else "Add" }} - {{ title }}</h2>
+  <form class="grid" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% for f in fields %}
+      {% set value = values.get(f.name, "") %}
+      <label>{{ f.label }}{% if f.required %} *{% endif %}
+        {% if f.type == "textarea" %}
+          <textarea name="{{ f.name }}" rows="3" {% if f.required %}required{% endif %}>{{ value }}</textarea>
+        {% elif f.type in ("select", "student", "teacher") %}
+          <select name="{{ f.name }}" {% if f.required %}required{% endif %}>
+            <option value="">Please Select</option>
+            {% if f.type == "select" %}
+              {% for choice in f.choices %}
+                <option {% if choice == value %}selected{% endif %}>{{ choice }}</option>
+              {% endfor %}
+            {% else %}
+              {% for key, name in names[f.type].items() %}
+                <option value="{{ key }}" {% if key == value %}selected{% endif %}>{{ name }} (ID {{ key }})</option>
+              {% endfor %}
+            {% endif %}
+          </select>
+        {% else %}
+          <input type="{{ f.type }}" name="{{ f.name }}" value="{{ value }}"
+                 {% if f.type == "number" %}min="0" step="any"{% endif %}
+                 {% if f.required %}required{% endif %}>
+        {% endif %}
+      </label>
+    {% endfor %}
+    <div class="actions end">
+      <a class="btn light" href="{{ url_for('modules.listing', page=page) }}">Cancel</a>
+      <button>Save</button>
+    </div>
+  </form>
+{% endblock %}

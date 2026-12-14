@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% macro box(name, label, type="text", required=false) %}
+  <label>{{ label }}{% if required %} *{% endif %}
+    <input type="{{ type }}" name="{{ name }}" value="{{ values.get(name, '') }}" {% if required %}required{% endif %}>
+  </label>
+{% endmacro %}
+
+{% macro dropdown(name, label) %}
+  <label>{{ label }} *
+    <select name="{{ name }}" required>
+      <option value="">Please Select {{ label }}</option>
+      {% for option in options[name] %}
+        <option {% if values.get(name) == option %}selected{% endif %}>{{ option }}</option>
+      {% endfor %}
+    </select>
+  </label>
+{% endmacro %}
+
+{% block content %}
+  <h2>{{ "Edit Student" if editing else "Add New Student" }}</h2>
+  <form class="grid" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {{ box("first_name", "First Name", required=true) }}
+    {{ box("last_name", "Last Name", required=true) }}
+    {{ dropdown("gender", "Gender") }}
+    {{ box("dob", "Date Of Birth", "date", true) }}
+    {{ box("roll", "Roll") }}
+    {{ dropdown("blood_group", "Blood Group") }}
+    {{ box("religion", "Religion", required=true) }}
+    {{ box("email", "E-Mail", "email") }}
+    {{ dropdown("class_name", "Class") }}
+    {{ dropdown("section", "Section") }}
+    <label>Admission ID
+      <input type="number" name="id" min="1" value="{{ values.get('id', '') }}"
+             placeholder="Leave empty for automatic" {% if editing %}readonly{% endif %}>
+    </label>
+    {{ box("phone", "Phone", "tel") }}
+    <label>Marks (0-100) *
+      <input type="number" name="marks" min="0" max="100" step="any" value="{{ values.get('marks', '') }}" required>
+    </label>
+    <label>Short Bio
+      <textarea name="bio" rows="4">{{ values.get('bio', '') }}</textarea>
+    </label>
+    <label>Upload Profile Picture
+      <input type="file" name="photo" accept=".png,.jpg,.jpeg">
+    </label>
+
+    <div class="actions end">
+      <a class="btn light" href="{{ url_for('student_list') }}">Cancel</a>
+      <button>Save</button>
+    </div>
+  </form>
+{% endblock %}

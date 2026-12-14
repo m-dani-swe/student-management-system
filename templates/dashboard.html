@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Dashboard</h2>
+  <div class="stats">
+    <div><span>Total students</span><b>{{ total }}</b></div>
+    <div><span>Total teachers</span><b>{{ teacher_total }}</b></div>
+    <div><span>Average marks</span><b>{{ average }}</b></div>
+    <div><span>Topper</span><b>{{ toppers }}</b></div>
+  </div>
+  <p><a class="btn" href="{{ url_for('student_form') }}">Add New Student</a></p>
+{% endblock %}

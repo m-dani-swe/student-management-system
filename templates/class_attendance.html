@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Mark Class Attendance</h2>
+  <form class="actions">
+    <select name="class_name" required>
+      <option value="">Class</option>
+      {% for c in classes %}<option {% if c == class_name %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+    <select name="section" required>
+      <option value="">Section</option>
+      {% for s in sections %}<option {% if s == section %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <input type="date" name="date" value="{{ day }}" required>
+    <button>Show Students</button>
+  </form>
+
+  {% if students %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="class_name" value="{{ class_name }}">
+    <input type="hidden" name="section" value="{{ section }}">
+    <input type="hidden" name="date" value="{{ day }}">
+    <table>
+      <tr><th>Student</th><th>Status</th></tr>
+      {% for s in students %}
+        {% set current = marked.get(s.id|string, {}).get("status", "Present") %}
+        <tr><td>{{ s.name }}</td><td>
+          <select name="status_{{ s.id }}">
+            {% for o in ["Present", "Absent", "Late", "Leave"] %}
+              <option {% if o == current %}selected{% endif %}>{{ o }}</option>
+            {% endfor %}
+          </select>
+        </td></tr>
+      {% endfor %}
+    </table>
+    <p><button>Save Attendance</button></p>
+  </form>
+  {% elif class_name %}
+    <p>No students found in this class and section.</p>
+  {% endif %}
+{% endblock %}

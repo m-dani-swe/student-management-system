@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% macro box(name, label, type="text") %}
+  <label>{{ label }}
+    <input type="{{ type }}" name="{{ name }}" value="{{ values.get(name, '') }}">
+  </label>
+{% endmacro %}
+
+{% block content %}
+  <h2>{{ "Edit Teacher" if editing else "Add New Teacher" }}</h2>
+  <p>All fields are optional. Fill in what you have and add the rest later.</p>
+  <form class="grid" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {{ box("first_name", "First Name") }}
+    {{ box("last_name", "Last Name") }}
+    <label>Gender
+      <select name="gender">
+        <option value="">Please Select Gender</option>
+        {% for option in ["Female", "Male", "Other"] %}
+          <option {% if values.get("gender") == option %}selected{% endif %}>{{ option }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {{ box("dob", "Date Of Birth", "date") }}
+    {{ box("subject", "Subject") }}
+    {{ box("qualification", "Qualification") }}
+    {{ box("class_name", "Class") }}
+    {{ box("joining_date", "Joining Date", "date") }}
+    {{ box("email", "E-Mail", "email") }}
+    {{ box("phone", "Phone", "tel") }}
+    <label>Address
+      <textarea name="address" rows="3">{{ values.get('address', '') }}</textarea>
+    </label>
+    <label>Short Bio
+      <textarea name="bio" rows="3">{{ values.get('bio', '') }}</textarea>
+    </label>
+    <label>Upload Profile Picture
+      <input type="file" name="photo" accept=".png,.jpg,.jpeg">
+    </label>
+
+    <div class="actions end">
+      <a class="btn light" href="{{ url_for('teachers.teacher_list') }}">Cancel</a>
+      <button>Save</button>
+    </div>
+  </form>
+{% endblock %}
