@@ -1,8 +1,13 @@
 # Student Management System
 
 A school management web app built with Python and Flask. Data is stored in JSON files.
+
 ## Screenshots
+### Login
 ![Login page](Screenshots/login.png)
+
+### Dashboard
+![Dashboard](Screenshots/dashboard.png)
 
 ## Features
 - Login with password hashing, picture CAPTCHA, CSRF protection and lockout after failed attempts
