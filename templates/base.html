@@ -10,14 +10,29 @@
   <nav class="sidebar">
     <h1>Student Portal</h1>
     <a href="{{ url_for('dashboard') }}">Dashboard</a>
-    <a href="{{ url_for('student_list') }}">Students</a>
-    <a class="sub" href="{{ url_for('student_form') }}">+ Add Student</a>
-    <a href="{{ url_for('teachers.teacher_list') }}">Teachers</a>
-    <a class="sub" href="{{ url_for('teachers.teacher_form') }}">+ Add Teacher</a>
+
+    <details {% if request.endpoint in ('student_list', 'student_form') %}open{% endif %}>
+      <summary>Students</summary>
+      <a class="sub" href="{{ url_for('student_list') }}">All Students</a>
+      <a class="sub" href="{{ url_for('student_form') }}">+ Add Student</a>
+    </details>
+
+    <details {% if request.blueprint == 'teachers' %}open{% endif %}>
+      <summary>Teachers</summary>
+      <a class="sub" href="{{ url_for('teachers.teacher_list') }}">All Teachers</a>
+      <a class="sub" href="{{ url_for('teachers.teacher_form') }}">+ Add Teacher</a>
+    </details>
+
+    {% set current = (request.view_args or {}).get('page') %}
     {% for label, first, second in menu %}
-      <a href="{{ url_for('modules.listing', page=first) }}">{{ label }}</a>
       {% if second %}
-        <a class="sub" href="{{ url_for('modules.listing', page=second) }}">{{ pages[second][0] }}</a>
+        <details {% if current in (first, second) %}open{% endif %}>
+          <summary>{{ label }}</summary>
+          <a class="sub" href="{{ url_for('modules.listing', page=first) }}">{{ pages[first][0] }}</a>
+          <a class="sub" href="{{ url_for('modules.listing', page=second) }}">{{ pages[second][0] }}</a>
+        </details>
+      {% else %}
+        <a href="{{ url_for('modules.listing', page=first) }}">{{ label }}</a>
       {% endif %}
     {% endfor %}
   </nav>
