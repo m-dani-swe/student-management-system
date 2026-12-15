@@ -1,11 +1,39 @@
 {% extends "base.html" %}
 {% block content %}
-  <h2>Dashboard</h2>
-  <div class="stats">
-    <div><span>Total students</span><b>{{ total }}</b></div>
-    <div><span>Total teachers</span><b>{{ teacher_total }}</b></div>
-    <div><span>Average marks</span><b>{{ average }}</b></div>
-    <div><span>Topper</span><b>{{ toppers }}</b></div>
-  </div>
-  <p><a class="btn" href="{{ url_for('student_form') }}">Add New Student</a></p>
+  {% if role == "student" %}
+    <h2>My Profile</h2>
+    {% if me %}
+    <div class="profile">
+      {% if me.photo %}<img src="{{ url_for('static', filename='uploads/' + me.photo) }}" alt="">{% endif %}
+      <div>
+        <h3>{{ me.name }}</h3>
+        <p>Admission ID {{ me.id }} &middot; Class {{ me.class_name }}-{{ me.section }}{% if me.roll %} &middot; Roll {{ me.roll }}{% endif %}</p>
+        <p>{{ me.email or "No e-mail saved" }} &middot; {{ me.phone or "No phone saved" }}</p>
+      </div>
+    </div>
+    <div class="stats">
+      <div><span>Marks</span><b>{{ me.marks }}</b></div>
+      <div><span>Grade</span><b>{{ get_grade(me.marks) }}</b></div>
+      <div><span>Attendance ({{ days }} days)</span><b>{{ percent }}</b></div>
+      <div><span>Absent / Late</span><b>{{ counts.Absent }} / {{ counts.Late }}</b></div>
+    </div>
+    {% else %}
+      <p>Your profile was not found. Please contact the administrator.</p>
+    {% endif %}
+  {% else %}
+    <h2>{{ "Dashboard" if role == "admin" else "Teacher Dashboard" }}</h2>
+    <div class="stats">
+      <div><span>{{ "Total students" if role == "admin" else "My students" }}</span><b>{{ total }}</b></div>
+      {% if role == "admin" %}<div><span>Total teachers</span><b>{{ teacher_total }}</b></div>{% endif %}
+      {% if role == "teacher" %}<div><span>My classes</span><b>{{ classes }}</b></div>{% endif %}
+      <div><span>Average marks</span><b>{{ average }}</b></div>
+      <div><span>Topper</span><b>{{ toppers }}</b></div>
+    </div>
+    {% if role == "admin" %}
+      <p class="actions">
+        <a class="btn" href="{{ url_for('student_form') }}">Add New Student</a>
+        <a class="btn light" href="{{ url_for('users.listing') }}">Manage User Accounts</a>
+      </p>
+    {% endif %}
+  {% endif %}
 {% endblock %}

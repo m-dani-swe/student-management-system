@@ -3,8 +3,10 @@
 import json
 import os
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from auth import remove_accounts
+from ids import mark_used, next_free
 from photos import is_allowed, remove_photo, save_photo
 
 teachers_bp = Blueprint("teachers", __name__, url_prefix="/teachers")
@@ -12,6 +14,12 @@ teachers_bp = Blueprint("teachers", __name__, url_prefix="/teachers")
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "teachers.json")
 FIELDS = ["first_name", "last_name", "gender", "dob", "subject", "qualification",
           "class_name", "joining_date", "email", "phone", "address", "bio"]
+
+
+@teachers_bp.before_request
+def admin_only():
+    if g.user["role"] != "admin":
+        abort(403)
 
 
 def load_teachers():
@@ -64,7 +72,7 @@ def teacher_form(teacher_id=None):
         elif has_photo and not is_allowed(photo.filename):
             flash("The photo must be a PNG or JPG file.", "error")
         else:
-            values["id"] = teacher["id"] if teacher else max((t["id"] for t in teachers), default=0) + 1
+            values["id"] = teacher["id"] if teacher else next_free("teachers", [t["id"] for t in teachers])
             values["photo"] = (teacher or {}).get("photo", "")
             if has_photo:
                 remove_photo(values["photo"])
@@ -89,6 +97,8 @@ def delete_teacher(teacher_id):
         teachers.remove(teacher)
         save_teachers(teachers)
         remove_photo(teacher.get("photo"))
+        mark_used("teachers", teacher_id)
+        remove_accounts("teacher", teacher_id)
         flash("Teacher deleted successfully.", "success")
     else:
         flash("Teacher not found.", "error")

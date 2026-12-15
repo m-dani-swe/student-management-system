@@ -1,24 +1,26 @@
 """Student Management System - Flask routes."""
 
+from flask import Flask, abort, flash, g, redirect, render_template, request, url_for
 
-from flask import Flask, abort, flash, redirect, render_template, request, url_for
-
-from auth import auth_bp, csrf_token, secret_key
+from access import (my_student, page_access, record_visible, require, role,
+                    student_in_scope, students_in_scope, teacher_classes)
+from auth import auth_bp, csrf_token, remove_accounts, secret_key
+from ids import mark_used, next_free, was_used
 from modules import modules_bp
 from photos import is_allowed, remove_photo, save_photo
+from records import load
 from sections import MENU, PAGES
-from students import (find_student, get_grade, load_students, next_id, parse_marks,
-                      save_students)
+from students import find_student, get_grade, load_students, parse_marks, save_students
 from teachers import load_teachers, teachers_bp
+from users import users_bp
 
 app = Flask(__name__)
 app.secret_key = secret_key()
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.jinja_env.globals["csrf_token"] = csrf_token
-app.register_blueprint(auth_bp)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # photos up to 2 MB
-app.register_blueprint(teachers_bp)
-app.register_blueprint(modules_bp)
+app.jinja_env.globals["csrf_token"] = csrf_token
+for blueprint in (auth_bp, teachers_bp, users_bp, modules_bp):
+    app.register_blueprint(blueprint)
 
 # Change these lists to edit the drop-downs
 OPTIONS = {
@@ -31,28 +33,75 @@ REQUIRED = ["first_name", "last_name", "gender", "dob", "blood_group",
             "religion", "class_name", "section"]
 FIELDS = REQUIRED + ["roll", "email", "phone", "bio"]
 
+
+def build_nav():
+    """The sidebar. Each person only gets links to pages they may open."""
+    def entry(label, *links):
+        opened = any(request.path.rstrip("/").startswith(url.rstrip("/")) for _, url in links if url != "/")
+        return {"label": label, "links": list(links), "open": opened}
+
+    nav = [entry("Dashboard", ("Dashboard", url_for("dashboard")))]
+    if role() == "admin":
+        nav.append(entry("Students", ("All Students", url_for("student_list")),
+                         ("+ Add Student", url_for("student_form"))))
+        nav.append(entry("Teachers", ("All Teachers", url_for("teachers.teacher_list")),
+                         ("+ Add Teacher", url_for("teachers.teacher_form"))))
+        nav.append(entry("User Accounts", ("User Accounts", url_for("users.listing"))))
+    elif role() == "teacher":
+        nav.append(entry("My Students", ("My Students", url_for("student_list"))))
+
+    for label, first, second in MENU:
+        links = [(PAGES[p][0], url_for("modules.listing", page=p))
+                 for p in (first, second) if p and "r" in page_access(p)]
+        if first == "attendance" and "w" in page_access("attendance"):
+            links.append(("Mark Whole Class", url_for("modules.class_attendance")))
+        if links:
+            nav.append(entry(label, *links))
+    return nav
+
+
 @app.context_processor
 def shared_values():
-    return {"menu": MENU, "pages": PAGES, "get_grade": get_grade}
+    if not g.get("user"):
+        return {}
+    return {"nav": build_nav(), "role": role(), "get_grade": get_grade}
 
 
-# ---------- Routes ----------
+@app.errorhandler(403)
+def forbidden(error):
+    return render_template("forbidden.html"), 403
+
+
+# ---------- Dashboard ----------
 
 @app.route("/")
 def dashboard():
-    students = load_students()
+    if role() == "student":
+        me = my_student()
+        attendance = [r for r in load("attendance") if r["student"] == str(g.user["link"])]
+        counts = {s: sum(r["status"] == s for r in attendance) for s in ("Present", "Absent", "Late", "Leave")}
+        percent = f"{counts['Present'] * 100 / len(attendance):.0f}%" if attendance else "-"
+        return render_template("dashboard.html", me=me, counts=counts, percent=percent,
+                               days=len(attendance))
+
+    students = load_students() if role() == "admin" else students_in_scope()
     average, toppers = "-", "-"
     if students:
         average = f"{sum(s['marks'] for s in students) / len(students):.2f}"
         highest = max(s["marks"] for s in students)
         toppers = ", ".join(s["name"] for s in students if s["marks"] == highest)
+    classes = ", ".join(sorted(teacher_classes())) or "-" if role() == "teacher" else ""
     return render_template("dashboard.html", total=len(students), average=average, toppers=toppers,
-                           teacher_total=len(load_teachers()))
+                           teacher_total=len(load_teachers()) if role() == "admin" else 0,
+                           classes=classes)
 
+
+# ---------- Students ----------
 
 @app.route("/students")
+@require("admin", "teacher")
 def student_list():
-    students = load_students()
+    students = load_students() if role() == "admin" else students_in_scope()
     query = request.args.get("q", "").strip()
     if query:
         students = [s for s in students
@@ -64,6 +113,7 @@ def student_list():
 
 @app.route("/students/add", methods=["GET", "POST"])
 @app.route("/students/<int:student_id>/edit", methods=["GET", "POST"])
+@require("admin")
 def student_form(student_id=None):
     students = load_students()
     student = None
@@ -85,28 +135,34 @@ def student_form(student_id=None):
         marks = parse_marks(values["marks"])
         photo = request.files.get("photo")
 
-        new_id = student_id
-        if not student:
-            if values["id"] == "":
-                new_id = next_id(students)
-            elif values["id"].isdecimal() and int(values["id"]) > 0:
-                new_id = int(values["id"])
+        chosen = None  # an Admission ID typed by the admin
+        if not student and values["id"]:
+            chosen = int(values["id"]) if values["id"].isdecimal() and int(values["id"]) > 0 else False
 
         error = None
         if any(not values[field] for field in REQUIRED):
             error = "Please fill in all fields marked *."
         elif marks is None:
             error = "Marks must be between 0 and 100."
-        elif new_id is None:
+        elif chosen is False:
             error = "Admission ID must be a positive number."
-        elif not student and find_student(students, new_id):
+        elif chosen and find_student(students, chosen):
             error = "A student with this Admission ID already exists."
+        elif chosen and was_used("students", chosen):
+            error = "This Admission ID belonged to a deleted student and cannot be reused."
         elif photo and photo.filename and not is_allowed(photo.filename):
             error = "The photo must be a PNG or JPG file."
 
         if error:
             flash(error, "error")
         else:
+            if student:
+                new_id = student["id"]
+            elif chosen:
+                new_id = chosen
+                mark_used("students", chosen)
+            else:
+                new_id = next_free("students", [s["id"] for s in students])
             record = {field: values[field] for field in FIELDS}
             record["id"] = new_id
             record["name"] = f"{values['first_name']} {values['last_name']}".strip()
@@ -127,7 +183,26 @@ def student_form(student_id=None):
     return render_template("form.html", values=values, editing=student is not None, options=OPTIONS)
 
 
+@app.route("/students/<int:student_id>/marks", methods=["POST"])
+@require("admin", "teacher")
+def update_marks(student_id):
+    """Teachers can change the marks of their own students only."""
+    students = load_students()
+    student = find_student(students, student_id)
+    if not student or not student_in_scope(student):
+        abort(403)
+    marks = parse_marks(request.form.get("marks", ""))
+    if marks is None:
+        flash("Marks must be between 0 and 100.", "error")
+    else:
+        student["marks"] = marks
+        save_students(students)
+        flash(f"Marks updated for {student['name']}.", "success")
+    return redirect(url_for("student_list"))
+
+
 @app.route("/students/<int:student_id>/delete", methods=["POST"])
+@require("admin")
 def delete_student(student_id):
     students = load_students()
     student = find_student(students, student_id)
@@ -135,6 +210,8 @@ def delete_student(student_id):
         students.remove(student)
         save_students(students)
         remove_photo(student.get("photo"))
+        mark_used("students", student_id)
+        remove_accounts("student", student_id)
         flash("Student deleted successfully.", "success")
     else:
         flash("Student not found.", "error")

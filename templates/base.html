@@ -9,43 +9,30 @@
 <body>
   <nav class="sidebar">
     <h1>Student Portal</h1>
-    <a href="{{ url_for('dashboard') }}">Dashboard</a>
-
-    <details {% if request.endpoint in ('student_list', 'student_form') %}open{% endif %}>
-      <summary>Students</summary>
-      <a class="sub" href="{{ url_for('student_list') }}">All Students</a>
-      <a class="sub" href="{{ url_for('student_form') }}">+ Add Student</a>
-    </details>
-
-    <details {% if request.blueprint == 'teachers' %}open{% endif %}>
-      <summary>Teachers</summary>
-      <a class="sub" href="{{ url_for('teachers.teacher_list') }}">All Teachers</a>
-      <a class="sub" href="{{ url_for('teachers.teacher_form') }}">+ Add Teacher</a>
-    </details>
-
-    {% set current = (request.view_args or {}).get('page') %}
-    {% for label, first, second in menu %}
-      {% if second %}
-        <details {% if current in (first, second) %}open{% endif %}>
-          <summary>{{ label }}</summary>
-          <a class="sub" href="{{ url_for('modules.listing', page=first) }}">{{ pages[first][0] }}</a>
-          <a class="sub" href="{{ url_for('modules.listing', page=second) }}">{{ pages[second][0] }}</a>
-        </details>
+    {% for item in nav %}
+      {% if item.links|length == 1 %}
+        <a href="{{ item.links[0][1] }}">{{ item.label }}</a>
       {% else %}
-        <a href="{{ url_for('modules.listing', page=first) }}">{{ label }}</a>
+        <details {% if item.open %}open{% endif %}>
+          <summary>{{ item.label }}</summary>
+          {% for text, url in item.links %}<a class="sub" href="{{ url }}">{{ text }}</a>{% endfor %}
+        </details>
       {% endif %}
     {% endfor %}
   </nav>
 
   <div class="content">
     <header>
+      {% if role in ('admin', 'teacher') %}
       <form action="{{ url_for('student_list') }}">
-        <input type="search" name="q" placeholder="Search by ID or name..." value="{{ query or '' }}">
+        <input type="search" name="q" placeholder="Search students by ID or name..." value="{{ query or '' }}">
         <button>Search</button>
       </form>
+      {% else %}<span></span>{% endif %}
       <form class="user" method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        <strong>{{ session.user }}</strong>
+        <strong>{{ session.user }} <small>({{ role }})</small></strong>
+        <a class="btn light" href="{{ url_for('auth.password') }}">Password</a>
         <button>Log Out</button>
       </form>
     </header>

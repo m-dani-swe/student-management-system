@@ -48,8 +48,3 @@ def parse_marks(text):
     except ValueError:
         return None
     return marks if 0 <= marks <= 100 else None
-
-
-def next_id(students):
-    """Used when the Admission ID box is left empty."""
-    return max((s["id"] for s in students), default=0) + 1

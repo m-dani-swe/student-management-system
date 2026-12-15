@@ -4,6 +4,7 @@ import json
 import math
 import os
 
+from ids import next_free
 from students import load_students
 from teachers import load_teachers
 
@@ -24,8 +25,8 @@ def save(page, records):
         json.dump(records, file, indent=4)
 
 
-def add_id(records, record):
-    record["id"] = max((r["id"] for r in records), default=0) + 1
+def add_id(page, records, record):
+    record["id"] = next_free("section_" + page, [r["id"] for r in records])
     records.append(record)
 
 

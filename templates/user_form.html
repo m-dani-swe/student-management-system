@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Create Account</h2>
+  <p>The person must choose their own password the first time they log in.</p>
+  <form class="grid" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Username *
+      <input name="username" value="{{ values.get('username', '') }}" required autocomplete="off">
+    </label>
+    <label>Temporary password * (8+ characters)
+      <input type="password" name="password" required minlength="8" autocomplete="new-password">
+    </label>
+    <label>Role *
+      <select name="role" id="role" required>
+        <option value="">Please Select Role</option>
+        {% for r in ["student", "teacher", "admin"] %}
+          <option {% if values.get("role") == r %}selected{% endif %}>{{ r }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label id="pick-student">Student
+      <select name="student">
+        <option value="">Please Select Student</option>
+        {% for id, name in students.items() %}<option value="{{ id }}" {% if values.get("student") == id|string %}selected{% endif %}>{{ name }} (ID {{ id }})</option>{% endfor %}
+      </select>
+    </label>
+    <label id="pick-teacher">Teacher
+      <select name="teacher">
+        <option value="">Please Select Teacher</option>
+        {% for id, name in teachers.items() %}<option value="{{ id }}" {% if values.get("teacher") == id|string %}selected{% endif %}>{{ name }} (ID {{ id }})</option>{% endfor %}
+      </select>
+    </label>
+    <div class="actions end">
+      <a class="btn light" href="{{ url_for('users.listing') }}">Cancel</a>
+      <button>Create</button>
+    </div>
+  </form>
+  <script>
+    var role = document.getElementById("role");
+    function show() {
+      document.getElementById("pick-student").style.display = role.value === "student" ? "" : "none";
+      document.getElementById("pick-teacher").style.display = role.value === "teacher" ? "" : "none";
+    }
+    role.addEventListener("change", show); show();
+  </script>
+{% endblock %}

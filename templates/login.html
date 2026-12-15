@@ -27,8 +27,8 @@
     {% endfor %}
 
     {% if page == "forgot" %}
-      <p>Please contact your administrator.</p>
-      <p>Administrator: stop the app, delete <b>users.json</b>, start it again and create a new account. Student records are not affected.</p>
+      <p>Students and teachers: ask your administrator to reset your password from <b>User Accounts</b>.</p>
+      <p>Administrator: stop the app, delete <b>users.json</b>, start it again and create a new admin account. This removes all logins, so student and teacher accounts must be created again. Student and teacher records are not affected.</p>
       <a class="link" href="{{ url_for('auth.login') }}">Back to Log In</a>
     {% else %}
       <form method="post">

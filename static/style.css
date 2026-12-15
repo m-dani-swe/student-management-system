@@ -45,3 +45,9 @@ td img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
 .login-box form { gap: 14px; }
 .login-box img { align-self: center; border: 1px solid #ddd; }
 .user { display: flex; align-items: center; gap: 12px; }
+.profile { display: flex; align-items: center; gap: 20px; margin-bottom: 16px; }
+.profile img { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; }
+.profile h3, .profile p { margin: 4px 0; }
+header .user small { font-weight: normal; color: #666; }
+td form { display: flex; gap: 6px; }
+button.light { background: #e7eaff; color: #0b2680; }

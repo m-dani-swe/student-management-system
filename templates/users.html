@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>User Accounts</h2>
+  <p>Create a login for each student and teacher. Each person only sees their own information.</p>
+  <p class="actions"><a class="btn" href="{{ url_for('users.add') }}">Create Account</a></p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>Username</th><th>Role</th><th>Linked to</th><th>Reset password</th><th>Delete</th></tr>
+    {% for u in rows %}
+    <tr>
+      <td>{{ u.name }}</td>
+      <td>{{ u.role }}</td>
+      <td>{{ u.person }}</td>
+      <td>
+        <form method="post" action="{{ url_for('users.reset') }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="username" value="{{ u.name }}">
+          <input type="password" name="password" placeholder="New password (8+)" required minlength="8">
+          <button class="light">Reset</button>
+        </form>
+      </td>
+      <td>
+        <form method="post" action="{{ url_for('users.delete') }}" onsubmit="return confirm('Delete this account?')">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="username" value="{{ u.name }}">
+          <button class="danger">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+{% endblock %}

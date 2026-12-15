@@ -1,22 +1,32 @@
 {% extends "base.html" %}
 {% block content %}
-  <h2>Students</h2>
+  <h2>{{ "Students" if role == "admin" else "My Students" }}</h2>
   <p class="actions">
-    <a class="btn" href="{{ url_for('student_form') }}">Add New Student</a>
+    {% if role == "admin" %}<a class="btn" href="{{ url_for('student_form') }}">Add New Student</a>{% endif %}
     <a class="btn light" href="{{ url_for('student_list', sort='marks') }}">Sort by Marks</a>
     <a class="btn light" href="{{ url_for('student_list') }}">Show All</a>
   </p>
+  {% if role == "teacher" %}<p>You can see the students of the classes you teach. Class teacher, routine and subject entries decide which classes those are.</p>{% endif %}
   <div class="table-wrap">
   <table>
-    <tr><th>Photo</th><th>ID</th><th>Name</th><th>Class</th><th>Marks</th><th>Grade</th><th>Actions</th></tr>
+    <tr><th>Photo</th><th>ID</th><th>Name</th><th>Class</th><th>Marks</th><th>Grade</th>{% if role == "admin" %}<th>Actions</th>{% endif %}</tr>
     {% for s in students %}
     <tr>
       <td>{% if s.photo %}<img src="{{ url_for('static', filename='uploads/' + s.photo) }}" alt="">{% else %}-{% endif %}</td>
       <td>{{ s.id }}</td>
       <td>{{ s.name }}</td>
       <td>{% if s.class_name %}{{ s.class_name }}-{{ s.section }}{% else %}-{% endif %}</td>
-      <td>{{ s.marks }}</td>
+      <td>
+        {% if role == "teacher" %}
+        <form method="post" action="{{ url_for('update_marks', student_id=s.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="number" name="marks" value="{{ s.marks }}" min="0" max="100" step="any" required style="width:90px">
+          <button>Update</button>
+        </form>
+        {% else %}{{ s.marks }}{% endif %}
+      </td>
       <td>{{ get_grade(s.marks) }}</td>
+      {% if role == "admin" %}
       <td class="actions">
         <a class="btn light" href="{{ url_for('student_form', student_id=s.id) }}">Edit</a>
         <form method="post" action="{{ url_for('delete_student', student_id=s.id) }}"
@@ -25,6 +35,7 @@
           <button class="danger">Delete</button>
         </form>
       </td>
+      {% endif %}
     </tr>
     {% else %}
     <tr><td colspan="7">No records found.</td></tr>
