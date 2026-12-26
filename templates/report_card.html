@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+  <p class="actions no-print">
+    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+    {% if role in ("admin", "teacher") %}<a class="btn light" href="{{ url_for('student_list') }}">Back to Students</a>{% endif %}
+  </p>
+  <div class="report">
+    <h2 class="center">Report Card</h2>
+    <div class="profile">
+      {% if student.photo %}<img src="{{ url_for('static', filename='uploads/' + student.photo) }}" alt="">{% endif %}
+      <div>
+        <h3>{{ student.name }}</h3>
+        <p>Admission ID {{ student.id }} &middot; Class {{ student.class_name }}{% if student.section %}-{{ student.section }}{% endif %}{% if student.roll %} &middot; Roll {{ student.roll }}{% endif %}</p>
+        <p>Printed on {{ today }}</p>
+      </div>
+    </div>
+
+    {% for exam in summary %}
+      <h3>{{ exam.exam }}</h3>
+      <table>
+        <tr><th>Subject</th><th>Marks</th><th>Out of</th><th>%</th><th>Grade</th><th>Remarks</th></tr>
+        {% for s in exam.subjects %}
+          <tr><td>{{ s.subject }}</td><td>{{ s.obtained|round(1) }}</td><td>{{ s.total|round(1) }}</td><td>{{ s.percent }}</td><td>{{ s.grade }}</td><td>{{ s.remarks or "" }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td>Total</td><td>{{ exam.obtained|round(1) }}</td><td>{{ exam.total|round(1) }}</td><td>{{ exam.percent }}</td><td>{{ exam.grade }}</td><td></td></tr>
+      </table>
+    {% else %}
+      <p>No exam results have been entered yet.</p>
+    {% endfor %}
+
+    <h3>Attendance</h3>
+    <table>
+      <tr><th>Days marked</th><th>Present</th><th>Late</th><th>Absent</th><th>Leave</th><th>Attendance</th></tr>
+      <tr><td>{{ attendance.days }}</td><td>{{ attendance.Present }}</td><td>{{ attendance.Late }}</td><td>{{ attendance.Absent }}</td><td>{{ attendance.Leave }}</td>
+          <td>{{ "-" if attendance.percent is none else attendance.percent ~ "%" }}</td></tr>
+    </table>
+    <p class="hint">Late counts as attended.</p>
+    <div class="signatures"><span>Class teacher</span><span>Principal</span><span>Parent</span></div>
+  </div>
+{% endblock %}

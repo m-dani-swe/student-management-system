@@ -1,21 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
   <h2>{{ "Students" if role == "admin" else "My Students" }}</h2>
+
+  <form class="filters" method="get">
+    <input type="search" name="q" value="{{ query }}" placeholder="Name, ID or roll number">
+    <select name="class_name" onchange="this.form.submit()">
+      <option value="">All classes</option>
+      {% for c in classes %}<option {% if args.class_name == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+    <select name="section" onchange="this.form.submit()">
+      <option value="">All sections</option>
+      {% for c in sections %}<option {% if args.section == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+    <select name="sort" onchange="this.form.submit()">
+      <option value="">Sort: class and roll</option>
+      <option value="marks" {% if args.sort == "marks" %}selected{% endif %}>Sort: marks, highest first</option>
+    </select>
+    <button>Filter</button>
+    <a class="btn light" href="{{ url_for('student_list') }}">Reset</a>
+  </form>
+
   <p class="actions">
     {% if role == "admin" %}<a class="btn" href="{{ url_for('student_form') }}">Add New Student</a>{% endif %}
-    <a class="btn light" href="{{ url_for('student_list', sort='marks') }}">Sort by Marks</a>
-    <a class="btn light" href="{{ url_for('student_list') }}">Show All</a>
+    <a class="btn light" href="{{ url_for('reports.export_students', **args) }}">Export to Excel (CSV)</a>
+    <span class="hint">{{ count }} student{{ "" if count == 1 else "s" }}</span>
   </p>
-  {% if role == "teacher" %}<p>You can see the students of the classes you teach. Class teacher, routine and subject entries decide which classes those are.</p>{% endif %}
+
   <div class="table-wrap">
   <table>
-    <tr><th>Photo</th><th>ID</th><th>Name</th><th>Class</th><th>Marks</th><th>Grade</th>{% if role == "admin" %}<th>Actions</th>{% endif %}</tr>
+    <tr><th>Photo</th><th>Roll</th><th>ID</th><th>Name</th><th>Class</th><th>Marks</th><th>Grade</th><th>Actions</th></tr>
     {% for s in students %}
     <tr>
       <td>{% if s.photo %}<img src="{{ url_for('static', filename='uploads/' + s.photo) }}" alt="">{% else %}-{% endif %}</td>
+      <td>{{ s.roll or "-" }}</td>
       <td>{{ s.id }}</td>
       <td>{{ s.name }}</td>
-      <td>{% if s.class_name %}{{ s.class_name }}-{{ s.section }}{% else %}-{% endif %}</td>
+      <td>{% if s.class_name %}{{ s.class_name }}{% if s.section %}-{{ s.section }}{% endif %}{% else %}-{% endif %}</td>
       <td>
         {% if role == "teacher" %}
         <form method="post" action="{{ url_for('update_marks', student_id=s.id) }}">
@@ -26,20 +46,29 @@
         {% else %}{{ s.marks }}{% endif %}
       </td>
       <td>{{ get_grade(s.marks) }}</td>
-      {% if role == "admin" %}
       <td class="actions">
+        <a class="btn light" href="{{ url_for('reports.report_card', student_id=s.id) }}">Report</a>
+        {% if role == "admin" %}
         <a class="btn light" href="{{ url_for('student_form', student_id=s.id) }}">Edit</a>
         <form method="post" action="{{ url_for('delete_student', student_id=s.id) }}"
-              onsubmit="return confirm('Delete this student?')">
+              onsubmit="return confirm('Delete {{ s.name|e }}? This cannot be undone.')">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <button class="danger">Delete</button>
         </form>
+        {% endif %}
       </td>
-      {% endif %}
     </tr>
     {% else %}
-    <tr><td colspan="7">No records found.</td></tr>
+    <tr><td colspan="8">No students found.{% if args %} <a href="{{ url_for('student_list') }}">Clear the filters</a>.{% endif %}</td></tr>
     {% endfor %}
   </table>
   </div>
+
+  {% if pages > 1 %}
+  <p class="pager">
+    {% if page > 1 %}<a class="btn light" href="{{ url_for('student_list', page=page - 1, **args) }}">&laquo; Previous</a>{% endif %}
+    <span>Page {{ page }} of {{ pages }}</span>
+    {% if page < pages %}<a class="btn light" href="{{ url_for('student_list', page=page + 1, **args) }}">Next &raquo;</a>{% endif %}
+  </p>
+  {% endif %}
 {% endblock %}

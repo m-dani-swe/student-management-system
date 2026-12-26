@@ -1,6 +1,5 @@
 """Login, accounts, roles and protection of every page."""
 
-import json
 import os
 import secrets
 import time
@@ -9,12 +8,12 @@ from flask import (Blueprint, abort, flash, g, redirect, render_template, reques
                    session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from db import get_db, rows, run
 from captcha import check_captcha, draw_captcha, new_captcha
 
 auth_bp = Blueprint("auth", __name__)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-USERS_FILE = os.path.join(BASE, "users.json")
 KEY_FILE = os.path.join(BASE, "secret.key")
 ROLES = ["admin", "teacher", "student"]
 
@@ -33,25 +32,21 @@ def secret_key():
 
 
 def load_users():
-    """{username: {hash, role, link, must_change}}. Old files (username: hash) become admins."""
-    if not os.path.exists(USERS_FILE):
-        return {}
-    with open(USERS_FILE, "r", encoding="utf-8") as file:
-        raw = json.load(file)
-    users = {}
-    for name, value in raw.items():
-        if isinstance(value, str):
-            value = {"hash": value, "role": "admin"}
-        value.setdefault("role", "admin")
-        value.setdefault("link", None)
-        value.setdefault("must_change", False)
-        users[name] = value
-    return users
+    """{username: {hash, role, link, must_change}}"""
+    return {r["username"]: {"hash": r["hash"], "role": r["role"], "link": r["link"],
+                            "must_change": bool(r["must_change"])}
+            for r in rows("SELECT * FROM users")}
 
 
-def save_users(users):
-    with open(USERS_FILE, "w", encoding="utf-8") as file:
-        json.dump(users, file, indent=4)
+def add_user(name, account):
+    run("INSERT INTO users VALUES (?,?,?,?,?)",
+        (name, account["hash"], account["role"], account["link"], int(account["must_change"])))
+
+
+def update_user(name, **changes):
+    for column, value in changes.items():
+        assert column in ("hash", "must_change")
+        run(f"UPDATE users SET {column}=? WHERE username=?", (int(value) if column == "must_change" else value, name))
 
 
 def make_account(password, role, link=None, must_change=False):
@@ -61,10 +56,7 @@ def make_account(password, role, link=None, must_change=False):
 
 def remove_accounts(role, link):
     """Delete the login of a student or teacher who has been deleted."""
-    users = load_users()
-    kept = {n: u for n, u in users.items() if not (u["role"] == role and u["link"] == link)}
-    if len(kept) != len(users):
-        save_users(kept)
+    run("DELETE FROM users WHERE role=? AND link=?", (role, link))
 
 
 def csrf_token():
@@ -126,7 +118,7 @@ def setup():
         elif password != request.form.get("confirm", ""):
             flash("The passwords do not match.", "error")
         else:
-            save_users({username: make_account(password, "admin")})
+            add_user(username, make_account(password, "admin"))
             flash("Account created. Please log in.", "success")
             return redirect(url_for("auth.login"))
 
@@ -176,9 +168,7 @@ def password():
         elif check_password_hash(account["hash"], new):
             flash("Choose a password different from the current one.", "error")
         else:
-            account["hash"] = generate_password_hash(new)
-            account["must_change"] = False
-            save_users(users)
+            update_user(g.user["name"], hash=generate_password_hash(new), must_change=False)
             flash("Password changed.", "success")
             return redirect(url_for("dashboard"))
     return render_template("password.html", forced=g.user["must_change"])

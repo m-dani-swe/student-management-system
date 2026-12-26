@@ -4,10 +4,11 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from access import page_access, record_visible, require, role, students_in_scope, teacher_classes
-from records import add_id, check, load, people, save
-from sections import CLASSES, PAGES, SECTIONS
-from students import load_students
+from access import page_access, record_visible, require, role, students_in_scope, teacher_scope
+from records import (add_record, change_record, check, delete_record, get_record, load,
+                     mark_attendance, people)
+from sections import PAGES, class_order
+from students import roll_key
 
 modules_bp = Blueprint("modules", __name__)
 
@@ -63,10 +64,9 @@ def listing(page):
 @modules_bp.route("/s/<page>/<int:record_id>/edit", methods=["GET", "POST"])
 def form(page, record_id=None):
     title, fields = get_page(page, "w")
-    records = load(page)
     record = None
     if record_id is not None:
-        record = next((r for r in records if r["id"] == record_id), None)
+        record = get_record(page, record_id)
         if not record or not record_visible(page, record):
             abort(404)
 
@@ -78,7 +78,8 @@ def form(page, record_id=None):
     values = dict(record or {})
     if request.method == "POST":
         values = {f["name"]: request.form.get(f["name"], "").strip() for f in fields}
-        error = check(page, fields, values, [r for r in records if r is not record])
+        others = [r for r in load(page) if r["id"] != record_id]
+        error = check(page, fields, values, others)
         if not error:
             for f in fields:
                 if f["type"] in ("student", "teacher") and values[f["name"]] \
@@ -88,11 +89,9 @@ def form(page, record_id=None):
             flash(error, "error")
         else:
             if record:
-                values["id"] = record["id"]
-                records[records.index(record)] = values
+                change_record(page, record["id"], values)
             else:
-                add_id(page, records, values)
-            save(page, records)
+                add_record(page, values)
             flash("Saved successfully.", "success")
             return redirect(url_for("modules.listing", page=page))
 
@@ -103,44 +102,78 @@ def form(page, record_id=None):
 @modules_bp.route("/s/<page>/<int:record_id>/delete", methods=["POST"])
 def delete(page, record_id):
     get_page(page, "d")
-    records = load(page)
-    record = next((r for r in records if r["id"] == record_id), None)
+    record = get_record(page, record_id)
     if record and record_visible(page, record):
-        save(page, [r for r in records if r["id"] != record_id])
+        delete_record(page, record_id)
         flash("Deleted successfully.", "success")
     else:
         flash("Record not found.", "error")
     return redirect(url_for("modules.listing", page=page))
 
 
+def class_groups():
+    """(class, section) pairs the current user may take attendance for, in KG..10 order."""
+    groups = {(s["class_name"], s["section"]) for s in students_in_scope() if s.get("class_name")}
+    if role() == "teacher":
+        groups |= set(teacher_scope()[0])
+    return sorted(groups, key=lambda pair: (class_order(pair[0]), pair[1]))
+
+
+def attendance_overview(day):
+    """For each class: how many students, and how many are already marked on this date."""
+    status = {r["student"]: r["status"] for r in load("attendance") if r["date"] == day}
+    pool = students_in_scope()
+    overview = []
+    for class_name, section in class_groups():
+        members = [str(s["id"]) for s in pool
+                   if s.get("class_name") == class_name and s.get("section") == section]
+        marked = [status[m] for m in members if m in status]
+        overview.append({"class_name": class_name, "section": section, "total": len(members),
+                         "marked": len(marked), "present": marked.count("Present"),
+                         "absent": marked.count("Absent"),
+                         "done": bool(members) and len(marked) == len(members)})
+    return overview
+
+
 @modules_bp.route("/class-attendance", methods=["GET", "POST"])
 @require("admin", "teacher")
 def class_attendance():
-    """Mark a whole class at once. Teachers only see the students they teach."""
-    values = request.values
-    class_name = values.get("class_name", "")
-    section = values.get("section", "")
-    day = values.get("date") or date.today().isoformat()
-    pool = load_students() if role() == "admin" else students_in_scope()
-    students = [s for s in pool if s.get("class_name") == class_name and s.get("section") == section]
-    records = load("attendance")
-    marked = {r["student"]: r for r in records if r["date"] == day}
+    """Take attendance for a whole class on one page."""
+    today = date.today().isoformat()
+    class_name = request.values.get("class_name", "")
+    section = request.values.get("section", "")
+    day = request.values.get("date") or today
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        day = today
+
+    chosen = (class_name, section) in class_groups()
+    students = sorted([s for s in students_in_scope()
+                       if s.get("class_name") == class_name and s.get("section") == section],
+                      key=roll_key) if chosen else []
+    saved = {r["student"]: r["status"] for r in load("attendance") if r["date"] == day}
 
     if request.method == "POST":
-        for student in students:
-            key = str(student["id"])
-            status = request.form.get("status_" + key)
-            if status not in ("Present", "Absent", "Late", "Leave"):
-                continue
-            if key in marked:
-                marked[key]["status"] = status
-            else:
-                add_id("attendance", records, {"student": key, "date": day, "status": status, "remarks": ""})
-        save("attendance", records)
-        flash("Class attendance saved.", "success")
-        return redirect(url_for("modules.listing", page="attendance"))
+        if not chosen:
+            flash("Choose one of your classes first.", "error")
+        elif day > today:
+            flash("You cannot take attendance for a future date.", "error")
+        else:
+            statuses = {}
+            for student in students:
+                status = request.form.get("status_" + str(student["id"]))
+                if status in ("Present", "Absent", "Late", "Leave"):
+                    statuses[str(student["id"])] = status
+            mark_attendance(day, statuses)
+            counts = {k: list(statuses.values()).count(k) for k in ("Present", "Absent", "Late", "Leave")}
+            flash(f"Attendance saved for {class_name}-{section} on {day}: {counts['Present']} present, "
+                  f"{counts['Absent']} absent, {counts['Late']} late, {counts['Leave']} on leave.", "success")
+            return redirect(url_for("modules.class_attendance", class_name=class_name,
+                                    section=section, date=day))
+        saved = {r["student"]: r["status"] for r in load("attendance") if r["date"] == day}
 
-    classes = CLASSES if role() == "admin" else sorted(teacher_classes() | {s["class_name"] for s in pool if s.get("class_name")})
-    return render_template("class_attendance.html", students=students, marked=marked, day=day,
-                           class_name=class_name, section=section,
-                           classes=classes, sections=SECTIONS)
+    return render_template("class_attendance.html", students=students, saved=saved, day=day,
+                           today=today, class_name=class_name, section=section, chosen=chosen,
+                           overview=attendance_overview(day),
+                           already=any(str(s["id"]) in saved for s in students))

@@ -11,11 +11,11 @@
     <h1>Student Portal</h1>
     {% for item in nav %}
       {% if item.links|length == 1 %}
-        <a href="{{ item.links[0][1] }}">{{ item.label }}</a>
+        <a class="{% if item.links[0][1].rstrip('/') == request.path.rstrip('/') %}active{% endif %}" href="{{ item.links[0][1] }}">{{ item.label }}</a>
       {% else %}
         <details {% if item.open %}open{% endif %}>
           <summary>{{ item.label }}</summary>
-          {% for text, url in item.links %}<a class="sub" href="{{ url }}">{{ text }}</a>{% endfor %}
+          {% for text, url in item.links %}<a class="sub {% if url.split('?')[0].rstrip('/') == request.path.rstrip('/') %}active{% endif %}" href="{{ url }}">{{ text }}</a>{% endfor %}
         </details>
       {% endif %}
     {% endfor %}
@@ -23,6 +23,7 @@
 
   <div class="content">
     <header>
+      <button type="button" class="menu-toggle" aria-label="Menu" onclick="document.body.classList.toggle('menu-open')">&#9776;</button>
       {% if role in ('admin', 'teacher') %}
       <form action="{{ url_for('student_list') }}">
         <input type="search" name="q" placeholder="Search students by ID or name..." value="{{ query or '' }}">
@@ -44,5 +45,10 @@
       {% block content %}{% endblock %}
     </main>
   </div>
+  <script>
+    setTimeout(function () {
+      document.querySelectorAll('main > p.success').forEach(function (p) { p.style.display = 'none'; });
+    }, 6000);
+  </script>
 </body>
 </html>

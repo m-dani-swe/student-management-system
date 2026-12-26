@@ -1,33 +1,54 @@
 """Saving, loading and checking the records of every section."""
 
-import json
 import math
-import os
 
-from ids import next_free
+from db import delete, get_db, insert, one, q, rows, update
+from sections import PAGES
 from students import load_students
 from teachers import load_teachers
 
-DATA_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
-
 
 def load(page):
-    path = os.path.join(DATA_FOLDER, page + ".json")
-    if not os.path.exists(path):
-        return []
-    with open(path, "r", encoding="utf-8") as file:
-        return json.load(file)
+    assert page in PAGES
+    return rows(f"SELECT * FROM {q(page)} ORDER BY id")
 
 
-def save(page, records):
-    os.makedirs(DATA_FOLDER, exist_ok=True)
-    with open(os.path.join(DATA_FOLDER, page + ".json"), "w", encoding="utf-8") as file:
-        json.dump(records, file, indent=4)
+def get_record(page, record_id):
+    assert page in PAGES
+    return one(f"SELECT * FROM {q(page)} WHERE id=?", (record_id,))
 
 
-def add_id(page, records, record):
-    record["id"] = next_free("section_" + page, [r["id"] for r in records])
-    records.append(record)
+def add_record(page, values):
+    return insert(page, values)
+
+
+def change_record(page, record_id, values):
+    update(page, record_id, values)
+
+
+def delete_record(page, record_id):
+    assert page in PAGES
+    delete(page, record_id)
+
+
+def mark_attendance(day, statuses):
+    """Save {student id: status} for one date. All of it is saved, or none of it."""
+    with get_db() as conn:
+        for student, status in statuses.items():
+            changed = conn.execute('UPDATE attendance SET status=? WHERE student=? AND date=?',
+                                   (status, student, day)).rowcount
+            if not changed:
+                conn.execute('INSERT INTO attendance (student, date, status, remarks) VALUES (?,?,?,?)',
+                             (student, day, status, ""))
+
+
+def attendance_stats(records):
+    """Counts and a percentage for a list of attendance rows. Late counts as attended."""
+    counts = {status: sum(r["status"] == status for r in records)
+              for status in ("Present", "Absent", "Late", "Leave")}
+    days = len(records)
+    attended = counts["Present"] + counts["Late"]
+    return {**counts, "days": days, "percent": round(attended * 100 / days) if days else None}
 
 
 def people():

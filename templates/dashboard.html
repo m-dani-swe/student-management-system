@@ -14,26 +14,63 @@
     <div class="stats">
       <div><span>Marks</span><b>{{ me.marks }}</b></div>
       <div><span>Grade</span><b>{{ get_grade(me.marks) }}</b></div>
-      <div><span>Attendance ({{ days }} days)</span><b>{{ percent }}</b></div>
-      <div><span>Absent / Late</span><b>{{ counts.Absent }} / {{ counts.Late }}</b></div>
+      <div><span>Attendance ({{ stats.days }} days)</span><b>{{ "-" if stats.percent is none else stats.percent ~ "%" }}</b></div>
+      <div><span>Absent / Late</span><b>{{ stats.Absent }} / {{ stats.Late }}</b></div>
     </div>
+    <p class="actions"><a class="btn" href="{{ url_for('reports.report_card', student_id=me.id) }}">View Report Card</a></p>
     {% else %}
       <p>Your profile was not found. Please contact the administrator.</p>
     {% endif %}
   {% else %}
     <h2>{{ "Dashboard" if role == "admin" else "Teacher Dashboard" }}</h2>
+
+    <p class="actions">
+      <a class="btn" href="{{ url_for('modules.class_attendance') }}">Take Attendance</a>
+      {% if role == "admin" %}
+        <a class="btn light" href="{{ url_for('student_form') }}">Add Student</a>
+        <a class="btn light" href="{{ url_for('users.listing') }}">User Accounts</a>
+        <a class="btn light" href="{{ url_for('reports.promote') }}">Year-end Promotion</a>
+      {% else %}
+        <a class="btn light" href="{{ url_for('student_list') }}">My Students</a>
+        <a class="btn light" href="{{ url_for('reports.attendance_report') }}">Attendance Report</a>
+      {% endif %}
+    </p>
+
     <div class="stats">
       <div><span>{{ "Total students" if role == "admin" else "My students" }}</span><b>{{ total }}</b></div>
       {% if role == "admin" %}<div><span>Total teachers</span><b>{{ teacher_total }}</b></div>{% endif %}
-      {% if role == "teacher" %}<div><span>My classes</span><b>{{ classes }}</b></div>{% endif %}
       <div><span>Average marks</span><b>{{ average }}</b></div>
       <div><span>Topper</span><b>{{ toppers }}</b></div>
     </div>
-    {% if role == "admin" %}
-      <p class="actions">
-        <a class="btn" href="{{ url_for('student_form') }}">Add New Student</a>
-        <a class="btn light" href="{{ url_for('users.listing') }}">Manage User Accounts</a>
-      </p>
+
+    <h3>Today's attendance</h3>
+    {% if overview %}
+    <div class="cards">
+      {% for c in overview if c.total %}
+        <a class="card-link {{ 'done' if c.done else 'todo' }}"
+           href="{{ url_for('modules.class_attendance', class_name=c.class_name, section=c.section) }}">
+          <b>{{ c.class_name }}-{{ c.section }}</b>
+          {% if c.done %}<span>&#10003; {{ c.present }} present, {{ c.absent }} absent</span>
+          {% else %}<span>{{ "Not taken yet" if not c.marked else c.marked ~ " of " ~ c.total ~ " marked" }}</span>{% endif %}
+        </a>
+      {% endfor %}
+    </div>
+    {% else %}
+      <p>No classes yet. {% if role == "admin" %}Add students and give each a class and section.{% else %}Ask the administrator to make you the class teacher of a class.{% endif %}</p>
+    {% endif %}
+
+    {% if role == "admin" and per_class %}
+    <h3>Students per class</h3>
+    <div class="bars">
+      {% for name, n in per_class %}
+        <div class="bar-row"><span>{{ name }}</span><i style="width: {{ (n * 100 / biggest)|round|int }}%"></i><b>{{ n }}</b></div>
+      {% endfor %}
+    </div>
+    <form class="actions" method="post" action="{{ url_for('reports.backup') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="light">Download Backup</button>
+      <span class="hint">A copy of all your data. Keep it somewhere safe.</span>
+    </form>
     {% endif %}
   {% endif %}
 {% endblock %}

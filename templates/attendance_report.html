@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Attendance Report</h2>
+  <div class="chips">
+    {% for c, sec in groups %}
+      <a class="chip {% if chosen and c == class_name and sec == section %}active{% endif %}"
+         href="{{ url_for('reports.attendance_report', class_name=c, section=sec, month=month) }}">{{ c }}-{{ sec }}</a>
+    {% else %}
+      <p>No classes to show yet.</p>
+    {% endfor %}
+  </div>
+
+  {% if chosen %}
+    <form class="actions" method="get">
+      <input type="hidden" name="class_name" value="{{ class_name }}">
+      <input type="hidden" name="section" value="{{ section }}">
+      <label>Month <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"></label>
+      <a class="btn light" href="{{ url_for('reports.attendance_report', class_name=class_name, section=section, month=month, format='csv') }}">Export to Excel (CSV)</a>
+      <span class="hint">{{ days }} day{{ "" if days == 1 else "s" }} marked this month</span>
+    </form>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Roll</th><th>Name</th><th>Present</th><th>Late</th><th>Absent</th><th>Leave</th><th>Attendance</th></tr>
+      {% for t in table %}
+        <tr class="{{ 'low' if t.low }}">
+          <td>{{ t.student.roll or "-" }}</td><td>{{ t.student.name }}</td>
+          <td>{{ t.Present }}</td><td>{{ t.Late }}</td><td>{{ t.Absent }}</td><td>{{ t.Leave }}</td>
+          <td>{{ "-" if t.percent is none else t.percent ~ "%" }}{% if t.low %} &#9888;{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7">No students in this class.</td></tr>
+      {% endfor %}
+    </table>
+    </div>
+    <p class="hint">Late counts as attended. Students under 75% are highlighted.</p>
+  {% elif groups %}
+    <p>Choose a class above.</p>
+  {% endif %}
+{% endblock %}

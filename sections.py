@@ -14,7 +14,21 @@ def S(name, label, choices, required=False):
     return F(name, label, "select", required, choices)
 
 
-CLASSES = [str(n) for n in range(1, 13)]
+CLASSES = ["KG"] + [str(n) for n in range(1, 11)]  # KG to 10th grade
+
+
+def class_order(name):
+    """Sort key so classes list as KG, 1, 2 ... 10 (anything else goes last)."""
+    return CLASSES.index(name) if name in CLASSES else len(CLASSES)
+
+
+def next_class(name):
+    """The class after this one. 10th grade becomes Alumni."""
+    if name not in CLASSES:
+        return name
+    position = CLASSES.index(name) + 1
+    return CLASSES[position] if position < len(CLASSES) else "Alumni"
+
 SECTIONS = ["A", "B", "C", "D"]
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 

@@ -1,41 +1,85 @@
 {% extends "base.html" %}
 {% block content %}
-  <h2>Mark Class Attendance</h2>
-  <form class="actions">
-    <select name="class_name" required>
-      <option value="">Class</option>
-      {% for c in classes %}<option {% if c == class_name %}selected{% endif %}>{{ c }}</option>{% endfor %}
-    </select>
-    <select name="section" required>
-      <option value="">Section</option>
-      {% for s in sections %}<option {% if s == section %}selected{% endif %}>{{ s }}</option>{% endfor %}
-    </select>
-    <input type="date" name="date" value="{{ day }}" required>
-    <button>Show Students</button>
-  </form>
+  <h2>Take Attendance</h2>
 
-  {% if students %}
-  <form method="post">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <input type="hidden" name="class_name" value="{{ class_name }}">
-    <input type="hidden" name="section" value="{{ section }}">
-    <input type="hidden" name="date" value="{{ day }}">
-    <table>
-      <tr><th>Student</th><th>Status</th></tr>
-      {% for s in students %}
-        {% set current = marked.get(s.id|string, {}).get("status", "Present") %}
-        <tr><td>{{ s.name }}</td><td>
-          <select name="status_{{ s.id }}">
-            {% for o in ["Present", "Absent", "Late", "Leave"] %}
-              <option {% if o == current %}selected{% endif %}>{{ o }}</option>
-            {% endfor %}
-          </select>
-        </td></tr>
-      {% endfor %}
-    </table>
-    <p><button>Save Attendance</button></p>
-  </form>
-  {% elif class_name %}
-    <p>No students found in this class and section.</p>
+  <p class="hint">1. Pick a class &nbsp; 2. Check the date &nbsp; 3. Tap Present, Absent, Late or Leave for each student &nbsp; 4. Save</p>
+
+  {% if overview %}
+  <div class="chips">
+    {% for c in overview %}
+      <a class="chip {% if chosen and c.class_name == class_name and c.section == section %}active{% endif %}"
+         href="{{ url_for('modules.class_attendance', class_name=c.class_name, section=c.section, date=day) }}">
+        {{ c.class_name }}-{{ c.section }} <small>{{ c.total }}</small>{% if c.done %} <span class="tick">&#10003;</span>{% endif %}
+      </a>
+    {% endfor %}
+  </div>
+  {% else %}
+    <p>No classes to show. {% if role == "teacher" %}Ask the administrator to make you the class teacher of a class (Class page).{% else %}Add students with a class and section first.{% endif %}</p>
+  {% endif %}
+
+  {% if chosen %}
+    <form class="actions" method="get">
+      <input type="hidden" name="class_name" value="{{ class_name }}">
+      <input type="hidden" name="section" value="{{ section }}">
+      <label>Date <input type="date" name="date" value="{{ day }}" max="{{ today }}" onchange="this.form.submit()"></label>
+      <noscript><button>Go</button></noscript>
+    </form>
+
+    {% if already %}<p class="notice-box">Attendance for this date was already saved. You are editing it.</p>{% endif %}
+
+    {% if students %}
+    <form method="post" id="roster">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="class_name" value="{{ class_name }}">
+      <input type="hidden" name="section" value="{{ section }}">
+      <input type="hidden" name="date" value="{{ day }}">
+
+      <div class="toolbar">
+        <button type="button" class="present-all" onclick="setAll('Present')">&#10004; All Present</button>
+        <button type="button" class="absent-all" onclick="setAll('Absent')">&#10008; All Absent</button>
+        <span class="counts">
+          <b id="n-Present">0</b> present &middot; <b id="n-Absent">0</b> absent &middot;
+          <b id="n-Late">0</b> late &middot; <b id="n-Leave">0</b> leave
+        </span>
+      </div>
+
+      <div class="table-wrap">
+      <table class="roster">
+        <tr><th>Roll</th><th>Name</th><th>Status</th></tr>
+        {% for s in students %}
+          {% set current = saved.get(s.id|string, "Present") %}
+          <tr>
+            <td>{{ s.roll or "-" }}</td>
+            <td>{{ s.name }}</td>
+            <td class="seg">
+              {% for o in ["Present", "Absent", "Late", "Leave"] %}
+                <label class="opt {{ o|lower }}"><input type="radio" name="status_{{ s.id }}" value="{{ o }}" {% if o == current %}checked{% endif %}><span>{{ o }}</span></label>
+              {% endfor %}
+            </td>
+          </tr>
+        {% endfor %}
+      </table>
+      </div>
+
+      <p class="sticky-save"><button>Save Attendance</button></p>
+    </form>
+    <script>
+      function setAll(value) {
+        document.querySelectorAll('#roster input[type=radio][value="' + value + '"]').forEach(function (r) { r.checked = true; });
+        count();
+      }
+      function count() {
+        var c = {Present: 0, Absent: 0, Late: 0, Leave: 0};
+        document.querySelectorAll('#roster input[type=radio]:checked').forEach(function (r) { c[r.value]++; });
+        for (var k in c) { document.getElementById('n-' + k).textContent = c[k]; }
+      }
+      document.getElementById('roster').addEventListener('change', count);
+      count();
+    </script>
+    {% else %}
+      <p>There are no students in this class yet.</p>
+    {% endif %}
+  {% elif overview %}
+    <p>Choose a class above to begin.</p>
   {% endif %}
 {% endblock %}

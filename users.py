@@ -5,7 +5,8 @@ import re
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
 
-from auth import ROLES, load_users, make_account, save_users
+from db import run
+from auth import ROLES, add_user, load_users, make_account, remove_accounts, update_user
 from students import load_students
 from teachers import load_teachers
 
@@ -63,8 +64,7 @@ def add():
         elif role != "admin" and any(u["role"] == role and u["link"] == link for u in users.values()):
             error = f"That {role} already has an account."
         else:
-            users[values["username"]] = make_account(password, role, link, must_change=True)
-            save_users(users)
+            add_user(values["username"], make_account(password, role, link, must_change=True))
             flash("Account created. The user must choose a new password at first login.", "success")
             return redirect(url_for("users.listing"))
         flash(error, "error")
@@ -81,9 +81,7 @@ def reset():
     elif len(password) < 8:
         flash("Password needs 8+ characters.", "error")
     else:
-        users[name]["hash"] = generate_password_hash(password)
-        users[name]["must_change"] = name != g.user["name"]
-        save_users(users)
+        update_user(name, hash=generate_password_hash(password), must_change=name != g.user["name"])
         flash(f"Password for {name} was reset.", "success")
     return redirect(url_for("users.listing"))
 
@@ -99,7 +97,6 @@ def delete():
     elif users[name]["role"] == "admin" and sum(u["role"] == "admin" for u in users.values()) == 1:
         flash("You cannot delete the last admin.", "error")
     else:
-        del users[name]
-        save_users(users)
+        run("DELETE FROM users WHERE username=?", (name,))
         flash("Account deleted.", "success")
     return redirect(url_for("users.listing"))

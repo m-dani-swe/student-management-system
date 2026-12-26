@@ -1,30 +1,30 @@
-"""Student data: saving, loading, searching and grading."""
+"""Student data: saving, loading and grading."""
 
-import json
-import os
+from db import delete, insert, one, rows, run, update
 
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "students.json")
-
-
-# ---------- Data ----------
 
 def load_students():
-    if not os.path.exists(DATA_FILE):
-        return []
-    with open(DATA_FILE, "r", encoding="utf-8") as file:
-        return json.load(file)
+    return rows("SELECT * FROM students ORDER BY id")
 
 
-def save_students(students):
-    with open(DATA_FILE, "w", encoding="utf-8") as file:
-        json.dump(students, file, indent=4)
+def get_student(student_id):
+    return one("SELECT * FROM students WHERE id=?", (student_id,))
 
 
-def find_student(students, student_id):
-    for student in students:
-        if student["id"] == student_id:
-            return student
-    return None
+def add_student(record):
+    return insert("students", record)
+
+
+def change_student(student_id, record):
+    update("students", student_id, record)
+
+
+def set_marks(student_id, marks):
+    run("UPDATE students SET marks=? WHERE id=?", (marks, student_id))
+
+
+def remove_student(student_id):
+    delete("students", student_id)
 
 
 def get_grade(marks):
@@ -48,3 +48,9 @@ def parse_marks(text):
     except ValueError:
         return None
     return marks if 0 <= marks <= 100 else None
+
+
+def roll_key(student):
+    """Sort by roll number (1, 2, 10 ...) and then by name."""
+    roll = str(student.get("roll") or "")
+    return (0, int(roll), student["name"].lower()) if roll.isdecimal() else (1, 0, student["name"].lower())

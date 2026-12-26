@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Year-end Promotion</h2>
+  <p>Moves every student up one class at the end of the school year. Class 10 students become <b>Alumni</b> and drop out of the class lists. Sections stay the same.</p>
+  {% if last %}<p class="notice-box">Last promotion: {{ last }}. Running it twice in one year would move everyone up two classes.</p>{% endif %}
+
+  <div class="table-wrap">
+  <table>
+    <tr><th>Now</th><th>Becomes</th><th>Students</th></tr>
+    {% for now, new, n in plan %}<tr><td>{{ now }}</td><td>{{ new }}</td><td>{{ n }}</td></tr>{% endfor %}
+  </table>
+  </div>
+
+  {% if total %}
+  <p>Download a backup first, in case you need to undo this.</p>
+  <form class="actions" method="post" action="{{ url_for('reports.backup') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="light">Download Backup</button>
+  </form>
+  <form class="actions" method="post" onsubmit="return confirm('Move all {{ total }} students up one class?')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input name="confirm" placeholder="Type PROMOTE to confirm" autocomplete="off" required>
+    <button class="danger">Promote Everyone</button>
+  </form>
+  {% else %}<p>There are no students to promote.</p>{% endif %}
+{% endblock %}

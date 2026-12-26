@@ -1,17 +1,14 @@
 """Teacher section: data and web routes. Every field is optional."""
 
-import json
-import os
-
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from auth import remove_accounts
-from ids import mark_used, next_free
+from db import delete, insert, one, rows, update
+from ids import mark_used
 from photos import is_allowed, remove_photo, save_photo
 
 teachers_bp = Blueprint("teachers", __name__, url_prefix="/teachers")
 
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "teachers.json")
 FIELDS = ["first_name", "last_name", "gender", "dob", "subject", "qualification",
           "class_name", "joining_date", "email", "phone", "address", "bio"]
 
@@ -23,19 +20,11 @@ def admin_only():
 
 
 def load_teachers():
-    if not os.path.exists(DATA_FILE):
-        return []
-    with open(DATA_FILE, "r", encoding="utf-8") as file:
-        return json.load(file)
+    return rows("SELECT * FROM teachers ORDER BY id")
 
 
-def save_teachers(teachers):
-    with open(DATA_FILE, "w", encoding="utf-8") as file:
-        json.dump(teachers, file, indent=4)
-
-
-def find_teacher(teachers, teacher_id):
-    return next((t for t in teachers if t["id"] == teacher_id), None)
+def get_teacher(teacher_id):
+    return one("SELECT * FROM teachers WHERE id=?", (teacher_id,))
 
 
 @teachers_bp.route("/")
@@ -53,10 +42,9 @@ def teacher_list():
 @teachers_bp.route("/add", methods=["GET", "POST"])
 @teachers_bp.route("/<int:teacher_id>/edit", methods=["GET", "POST"])
 def teacher_form(teacher_id=None):
-    teachers = load_teachers()
     teacher = None
     if teacher_id is not None:
-        teacher = find_teacher(teachers, teacher_id)
+        teacher = get_teacher(teacher_id)
         if not teacher:
             abort(404)
 
@@ -72,17 +60,15 @@ def teacher_form(teacher_id=None):
         elif has_photo and not is_allowed(photo.filename):
             flash("The photo must be a PNG or JPG file.", "error")
         else:
-            values["id"] = teacher["id"] if teacher else next_free("teachers", [t["id"] for t in teachers])
             values["photo"] = (teacher or {}).get("photo", "")
             if has_photo:
                 remove_photo(values["photo"])
                 values["photo"] = save_photo(photo)
 
             if teacher:
-                teachers[teachers.index(teacher)] = values
+                update("teachers", teacher["id"], values)
             else:
-                teachers.append(values)
-            save_teachers(teachers)
+                insert("teachers", values)
             flash("Teacher saved successfully.", "success")
             return redirect(url_for("teachers.teacher_list"))
 
@@ -91,11 +77,9 @@ def teacher_form(teacher_id=None):
 
 @teachers_bp.route("/<int:teacher_id>/delete", methods=["POST"])
 def delete_teacher(teacher_id):
-    teachers = load_teachers()
-    teacher = find_teacher(teachers, teacher_id)
+    teacher = get_teacher(teacher_id)
     if teacher:
-        teachers.remove(teacher)
-        save_teachers(teachers)
+        delete("teachers", teacher_id)
         remove_photo(teacher.get("photo"))
         mark_used("teachers", teacher_id)
         remove_accounts("teacher", teacher_id)
