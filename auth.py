@@ -86,7 +86,7 @@ def protect():
 
     static = request.endpoint == "static"
     public = request.endpoint in ("auth.login", "auth.setup", "auth.forgot", "auth.captcha_image") or (
-        static and request.view_args.get("filename") in ("style.css", "login.css"))
+        static and request.view_args.get("filename") in ("style.css", "login.css", "favicon.png", "logo.png"))
     if g.user is None and not public:
         return redirect(url_for("auth.login" if users else "auth.setup"))
     if g.user and g.user["must_change"] and not static \
