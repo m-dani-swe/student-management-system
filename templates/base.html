@@ -43,6 +43,9 @@
       {% for category, message in get_flashed_messages(with_categories=true) %}
         <p class="{{ category }}">{{ message }}</p>
       {% endfor %}
+      {% if g.user and not g.user.email and request.endpoint != 'auth.password' %}
+        <p class="notice">Add your e-mail address so you can reset a forgotten password yourself. <a href="{{ url_for('auth.password') }}">Add e-mail</a></p>
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
   </div>

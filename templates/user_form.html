@@ -10,6 +10,9 @@
     <label>Temporary password * (8+ characters)
       <input type="password" name="password" required minlength="8" autocomplete="new-password">
     </label>
+    <label>E-mail (optional, used to reset the password)
+      <input type="email" name="email" value="{{ values.get('email', '') }}" maxlength="254" autocomplete="off">
+    </label>
     <label>Role *
       <select name="role" id="role" required>
         <option value="">Please Select Role</option>

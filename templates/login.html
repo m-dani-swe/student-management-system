@@ -21,16 +21,35 @@
       <circle cx="117" cy="130" r="9" fill="#f2a12e"/>
     </svg>
 
-    <h1>{% if page == "setup" %}Create Account{% elif page == "forgot" %}Forgot Password{% else %}Student Login{% endif %}</h1>
+    <h1>{% if page == "setup" %}Create Account{% elif page == "forgot" %}Forgot Password{% elif page == "reset" %}New Password{% else %}Student Login{% endif %}</h1>
 
     {% for category, message in get_flashed_messages(with_categories=true) %}
       <p class="{{ category }}">{{ message }}</p>
     {% endfor %}
 
     {% if page == "forgot" %}
-      <p>Students and teachers: ask your administrator to reset your password from <b>User Accounts</b>.</p>
-      <p>Administrator: stop the app, delete <b>users.json</b>, start it again and create a new admin account. This removes all logins, so student and teacher accounts must be created again. Student and teacher records are not affected.</p>
+      <p>Enter your username or the e-mail address saved on your account. We will send you a link to choose a new password.</p>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="token" value="{{ token }}">
+        <input name="who" placeholder="Username or e-mail" aria-label="Username or e-mail" autocomplete="username" required autofocus>
+        <div class="captcha">
+          <img src="{{ url_for('auth.captcha_image', token=token) }}" width="220" height="70" alt="CAPTCHA">
+          <a class="link" href="{{ url_for('auth.forgot') }}">New code</a>
+        </div>
+        <input name="captcha" placeholder="Enter the code above" aria-label="CAPTCHA code" maxlength="5" autocomplete="off" required>
+        <button>Send Reset Link</button>
+      </form>
+      <p>No e-mail saved on your account? Ask your administrator to reset your password from <b>User Accounts</b>. Administrators can run <b>reset_password.py</b> on the school computer.</p>
       <a class="link" href="{{ url_for('auth.login') }}">Back to Log In</a>
+    {% elif page == "reset" %}
+      <p>Choose a new password for <b>{{ name }}</b>.</p>
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="password" name="new" placeholder="New password (8+ characters)" aria-label="New password" autocomplete="new-password" minlength="8" required autofocus>
+        <input type="password" name="confirm" placeholder="Confirm new password" aria-label="Confirm new password" autocomplete="new-password" minlength="8" required>
+        <button>Change Password</button>
+      </form>
     {% else %}
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">

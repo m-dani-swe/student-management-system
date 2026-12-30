@@ -1,6 +1,8 @@
 """Login, accounts, roles and protection of every page."""
 
+import hashlib
 import os
+import re
 import secrets
 import time
 
@@ -8,7 +10,8 @@ from flask import (Blueprint, abort, flash, g, redirect, render_template, reques
                    session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from db import get_db, rows, run
+from db import get_db, one, rows, run
+import mailer
 from captcha import check_captcha, draw_captcha, new_captcha
 
 auth_bp = Blueprint("auth", __name__)
@@ -21,6 +24,12 @@ MAX_TRIES = 5
 LOCK_SECONDS = 60
 failures = {}  # visitor address -> (number of failures, time of last one)
 
+RESET_MINUTES = 30
+RESET_PER_ACCOUNT = 3   # reset e-mails per account per hour
+RESET_PER_VISITOR = 10  # reset requests per visitor per hour
+reset_log = {}          # account name or visitor address -> times of recent requests
+EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
 
 def secret_key():
     """A random key, created once and kept in secret.key."""
@@ -32,26 +41,47 @@ def secret_key():
 
 
 def load_users():
-    """{username: {hash, role, link, must_change}}"""
+    """{username: {hash, role, link, must_change, email}}"""
     return {r["username"]: {"hash": r["hash"], "role": r["role"], "link": r["link"],
-                            "must_change": bool(r["must_change"])}
+                            "must_change": bool(r["must_change"]), "email": r["email"]}
             for r in rows("SELECT * FROM users")}
 
 
 def add_user(name, account):
-    run("INSERT INTO users VALUES (?,?,?,?,?)",
-        (name, account["hash"], account["role"], account["link"], int(account["must_change"])))
+    run("INSERT INTO users (username, hash, role, link, must_change, email) VALUES (?,?,?,?,?,?)",
+        (name, account["hash"], account["role"], account["link"], int(account["must_change"]),
+         account.get("email", "")))
 
 
 def update_user(name, **changes):
     for column, value in changes.items():
-        assert column in ("hash", "must_change")
+        assert column in ("hash", "must_change", "email")
         run(f"UPDATE users SET {column}=? WHERE username=?", (int(value) if column == "must_change" else value, name))
 
 
-def make_account(password, role, link=None, must_change=False):
+def make_account(password, role, link=None, must_change=False, email=""):
     return {"hash": generate_password_hash(password), "role": role, "link": link,
-            "must_change": must_change}
+            "must_change": must_change, "email": email}
+
+
+def valid_email(text):
+    return len(text) <= 254 and bool(EMAIL_PATTERN.fullmatch(text))
+
+
+def email_owner(email):
+    """The account that uses this address (not case sensitive), or None."""
+    row = one("SELECT username FROM users WHERE lower(email)=lower(?)", (email,))
+    return row["username"] if row else None
+
+
+def check_new_email(email, own_name=None):
+    """Return an error message, or None if the address can be saved."""
+    if not valid_email(email):
+        return "That e-mail address does not look right."
+    owner = email_owner(email)
+    if owner and owner != own_name:
+        return "Another account already uses that e-mail address."
+    return None
 
 
 def remove_accounts(role, link):
@@ -80,12 +110,13 @@ def protect():
     if name in users:  # role and link are read fresh on every request
         account = users[name]
         g.user = {"name": name, "role": account["role"], "link": account["link"],
-                  "must_change": account["must_change"]}
+                  "must_change": account["must_change"], "email": account["email"]}
     elif name:
         session.clear()
 
     static = request.endpoint == "static"
-    public = request.endpoint in ("auth.login", "auth.setup", "auth.forgot", "auth.captcha_image") or (
+    public = request.endpoint in ("auth.login", "auth.setup", "auth.forgot", "auth.reset",
+                                        "auth.captcha_image") or (
         static and request.view_args.get("filename") in ("style.css", "login.css", "favicon.png", "logo.png"))
     if g.user is None and not public:
         return redirect(url_for("auth.login" if users else "auth.setup"))
@@ -174,9 +205,101 @@ def password():
     return render_template("password.html", forced=g.user["must_change"])
 
 
-@auth_bp.route("/forgot")
+@auth_bp.route("/email", methods=["POST"])
+def change_email():
+    """Save or remove your own e-mail address (needs your password)."""
+    account = load_users()[g.user["name"]]
+    email = request.form.get("email", "").strip()
+    if not check_password_hash(account["hash"], request.form.get("current", "")):
+        flash("Your password is wrong, so the e-mail was not changed.", "error")
+    elif email and check_new_email(email, g.user["name"]):
+        flash(check_new_email(email, g.user["name"]), "error")
+    else:
+        update_user(g.user["name"], email=email)
+        flash("E-mail saved." if email else "E-mail removed.", "success")
+    return redirect(url_for("auth.password"))
+
+
+def too_many(key, limit):
+    """Count this request and say whether the hourly limit is already used up."""
+    now = time.time()
+    recent = [t for t in reset_log.get(key, []) if now - t < 3600]
+    reset_log[key] = recent + [now]
+    return len(recent) >= limit
+
+
+def hash_token(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def reset_link(username):
+    """Make a one-time link. Only a hash of it is stored."""
+    token = secrets.token_urlsafe(32)
+    run("DELETE FROM reset_tokens WHERE username=? OR expires<?", (username, time.time()))
+    run("INSERT INTO reset_tokens VALUES (?,?,?)",
+        (hash_token(token), username, time.time() + RESET_MINUTES * 60))
+    base = mailer.load_config().get("base_url") or request.host_url
+    return base.rstrip("/") + url_for("auth.reset", token=token)
+
+
+def token_owner(token):
+    row = one("SELECT username, expires FROM reset_tokens WHERE token_hash=?", (hash_token(token),))
+    if row and row["expires"] > time.time():
+        return row["username"]
+    return None
+
+
+@auth_bp.route("/forgot", methods=["GET", "POST"])
 def forgot():
-    return render_template("login.html", page="forgot")
+    if request.method == "POST":
+        who = request.form.get("who", "").strip()
+        if not check_captcha(request.form.get("token", ""), request.form.get("captcha", "")):
+            flash("Wrong CAPTCHA. Try the new one.", "error")
+        else:
+            blocked = too_many("visitor:" + str(request.remote_addr), RESET_PER_VISITOR)
+            users = load_users()
+            name = who if who in users else email_owner(who) if "@" in who else None
+            if name and users[name]["email"] and not blocked and not too_many("account:" + name, RESET_PER_ACCOUNT):
+                link = reset_link(name)
+                mailer.send_mail(
+                    users[name]["email"], "Reset your password",
+                    f"Hello {name},\n\nSomeone asked to reset the password for your account.\n"
+                    f"Open this link to choose a new one. It works once and expires in {RESET_MINUTES} minutes:\n\n"
+                    f"{link}\n\nIf this was not you, ignore this message. Your password stays the same.\n")
+            # The same answer every time, so nobody can use this page to find out who has an account
+            flash("If that account has an e-mail address saved, we have sent a reset link to it. "
+                  "Check your inbox and spam folder.", "success")
+            return redirect(url_for("auth.login"))
+    return render_template("login.html", page="forgot", token=new_captcha())
+
+
+@auth_bp.route("/reset/<token>", methods=["GET", "POST"])
+def reset(token):
+    name = token_owner(token)
+    if name is None:
+        flash("This link has expired or was already used. Request a new one.", "error")
+        return redirect(url_for("auth.forgot"))
+
+    if request.method == "POST":
+        new = request.form.get("new", "")
+        if len(new) < 8:
+            flash("The new password needs 8+ characters.", "error")
+        elif new != request.form.get("confirm", ""):
+            flash("The passwords do not match.", "error")
+        else:
+            update_user(name, hash=generate_password_hash(new), must_change=False)
+            run("DELETE FROM reset_tokens WHERE username=?", (name,))
+            account = load_users()[name]
+            if account["email"]:
+                mailer.send_mail(account["email"], "Your password was changed",
+                                 f"Hello {name},\n\nThe password for your account was just changed. "
+                                 "If this was not you, tell your administrator straight away.\n")
+            flash("Password changed. You can log in now.", "success")
+            return redirect(url_for("auth.login"))
+
+    # Keep the secret link out of Referer headers and out of the browser cache
+    return (render_template("login.html", page="reset", name=name), 200,
+            {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
 
 @auth_bp.route("/logout", methods=["POST"])

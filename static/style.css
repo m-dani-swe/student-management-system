@@ -118,3 +118,6 @@ tr.total td { font-weight: bold; background: #f4f6f8; }
 p.actions { margin: 12px 0 18px; }
 .bar-row span { flex: 0 0 60px; }
 .bar-row i { flex: none; }
+
+.notice { background: #fff6df; border: 1px solid #f2d58a; color: #6b4a00; padding: 10px 14px; border-radius: 8px; }
+.notice a { color: #9a5f12; font-weight: 600; }

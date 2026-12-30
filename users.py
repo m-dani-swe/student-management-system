@@ -6,9 +6,10 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from werkzeug.security import generate_password_hash
 
 from db import run
-from auth import ROLES, add_user, load_users, make_account, remove_accounts, update_user
-from students import load_students
-from teachers import load_teachers
+from auth import (ROLES, add_user, check_new_email, load_users, make_account, remove_accounts,
+                  update_user, valid_email, email_owner)
+from students import get_student, load_students
+from teachers import get_teacher, load_teachers
 
 users_bp = Blueprint("users", __name__, url_prefix="/users")
 
@@ -32,7 +33,7 @@ def listing():
     rows = []
     for name, account in load_users().items():
         person = {"student": students, "teacher": teachers}.get(account["role"], {}).get(account["link"])
-        rows.append({"name": name, "role": account["role"],
+        rows.append({"name": name, "role": account["role"], "email": account["email"],
                      "person": f"{person} (ID {account['link']})" if person else "-"})
     return render_template("users.html", rows=rows)
 
@@ -43,7 +44,7 @@ def add():
     students, teachers = people()
     values = {}
     if request.method == "POST":
-        values = {k: request.form.get(k, "").strip() for k in ("username", "role", "student", "teacher")}
+        values = {k: request.form.get(k, "").strip() for k in ("username", "role", "student", "teacher", "email")}
         password = request.form.get("password", "")
         role = values["role"]
         link = None
@@ -63,8 +64,15 @@ def add():
             error = f"Choose which {role} this account belongs to."
         elif role != "admin" and any(u["role"] == role and u["link"] == link for u in users.values()):
             error = f"That {role} already has an account."
+        elif values["email"] and check_new_email(values["email"]):
+            error = check_new_email(values["email"])
         else:
-            add_user(values["username"], make_account(password, role, link, must_change=True))
+            email = values["email"]
+            if not email and link:  # use the address already saved on the student or teacher record
+                record = (get_student if role == "student" else get_teacher)(link) or {}
+                guess = (record.get("email") or "").strip()
+                email = guess if valid_email(guess) and not email_owner(guess) else ""
+            add_user(values["username"], make_account(password, role, link, must_change=True, email=email))
             flash("Account created. The user must choose a new password at first login.", "success")
             return redirect(url_for("users.listing"))
         flash(error, "error")
@@ -83,6 +91,20 @@ def reset():
     else:
         update_user(name, hash=generate_password_hash(password), must_change=name != g.user["name"])
         flash(f"Password for {name} was reset.", "success")
+    return redirect(url_for("users.listing"))
+
+
+@users_bp.route("/email", methods=["POST"])
+def set_email():
+    name = request.form.get("username", "")
+    email = request.form.get("email", "").strip()
+    if name not in load_users():
+        flash("Account not found.", "error")
+    elif email and check_new_email(email, name):
+        flash(check_new_email(email, name), "error")
+    else:
+        update_user(name, email=email)
+        flash(f"E-mail for {name} saved." if email else f"E-mail for {name} removed.", "success")
     return redirect(url_for("users.listing"))
 
 

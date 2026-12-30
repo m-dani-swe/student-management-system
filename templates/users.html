@@ -5,12 +5,20 @@
   <p class="actions"><a class="btn" href="{{ url_for('users.add') }}">Create Account</a></p>
   <div class="table-wrap">
   <table>
-    <tr><th>Username</th><th>Role</th><th>Linked to</th><th>Reset password</th><th>Delete</th></tr>
+    <tr><th>Username</th><th>Role</th><th>Linked to</th><th>E-mail</th><th>Reset password</th><th>Delete</th></tr>
     {% for u in rows %}
     <tr>
       <td>{{ u.name }}</td>
       <td>{{ u.role }}</td>
       <td>{{ u.person }}</td>
+      <td>
+        <form method="post" action="{{ url_for('users.set_email') }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="username" value="{{ u.name }}">
+          <input type="email" name="email" value="{{ u.email }}" placeholder="Not set" maxlength="254">
+          <button class="light">Save</button>
+        </form>
+      </td>
       <td>
         <form method="post" action="{{ url_for('users.reset') }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">

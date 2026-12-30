@@ -99,7 +99,12 @@ def create_tables(conn):
             conn.execute(f"CREATE INDEX IF NOT EXISTS {q('idx_' + page + '_student')} "
                          f"ON {q(page)} (\"student\")")
     conn.execute("CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, hash TEXT NOT NULL, "
-                 "role TEXT NOT NULL, link INTEGER, must_change INTEGER NOT NULL DEFAULT 0)")
+                 "role TEXT NOT NULL, link INTEGER, must_change INTEGER NOT NULL DEFAULT 0, "
+                 "email TEXT NOT NULL DEFAULT '')")
+    if "email" not in {row["name"] for row in conn.execute("PRAGMA table_info(users)")}:
+        conn.execute("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''")  # older databases
+    conn.execute("CREATE TABLE IF NOT EXISTS reset_tokens (token_hash TEXT PRIMARY KEY, "
+                 "username TEXT NOT NULL, expires REAL NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS used_ids (kind TEXT, number INTEGER, PRIMARY KEY (kind, number))")
     conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
 
@@ -148,7 +153,7 @@ def import_json(conn):
     for name, value in (read_json("users.json") or {}).items():
         if isinstance(value, str):  # the very first version stored only the password hash
             value = {"hash": value, "role": "admin"}
-        conn.execute("INSERT OR IGNORE INTO users VALUES (?,?,?,?,?)",
+        conn.execute("INSERT OR IGNORE INTO users (username, hash, role, link, must_change) VALUES (?,?,?,?,?)",
                      (name, value["hash"], value.get("role", "admin"), value.get("link"),
                       int(bool(value.get("must_change")))))
 
