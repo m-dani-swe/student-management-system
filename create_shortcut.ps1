@@ -9,4 +9,14 @@ $link.IconLocation     = (Join-Path $folder "logo.ico") + ",0"
 $link.WindowStyle      = 7
 $link.Description      = "Open the Student Management System"
 $link.Save()
-Write-Host "Done. Look for 'Student Management' on your Desktop."
+
+# A second shortcut that shares the app with other computers on the school network
+$net = $shell.CreateShortcut((Join-Path $desktop "Student Management (Network).lnk"))
+$net.TargetPath       = Join-Path $folder "start_network.bat"
+$net.WorkingDirectory = $folder
+$net.IconLocation     = (Join-Path $folder "logo.ico") + ",0"
+$net.WindowStyle      = 7
+$net.Description      = "Run the Student Management System for the whole school network"
+$net.Save()
+
+Write-Host "Done. Look for the two Student Management shortcuts on your Desktop."
